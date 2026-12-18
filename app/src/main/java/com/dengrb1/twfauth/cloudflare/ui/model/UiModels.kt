@@ -109,7 +109,7 @@ data class AppPreferencesUiModel(
 data class SavedLoginCredentials(
     val username: String = "",
     val password: String = "",
-    val rememberPassword: Boolean = true,
+    val rememberPassword: Boolean = false,
 )
 
 
@@ -128,6 +128,7 @@ class UiGatewayException(
  * DTOs or legacy cookie routes.
  */
 interface UiGateway {
+    val sessionExpired: kotlinx.coroutines.flow.Flow<Unit> get() = kotlinx.coroutines.flow.emptyFlow()
     val serverUrl: String
     val appVersion: String
 

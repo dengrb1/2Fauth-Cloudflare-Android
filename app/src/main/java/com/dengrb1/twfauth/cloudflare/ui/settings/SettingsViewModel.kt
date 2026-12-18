@@ -106,8 +106,8 @@ class SettingsViewModel(
         beginCooldown(uiError.retryAfterSeconds) { remaining -> _state.update { it.copy(retryAfterSeconds = remaining) } }
     }
 
-    private fun validPassword(value: String) = value.length in 12..256 && value.any(Char::isUpperCase) &&
-        value.any(Char::isLowerCase) && value.any(Char::isDigit) && value.any { !it.isLetterOrDigit() }
-
     private companion object { const val PASSWORD_DIALOG = "settings.password_dialog" }
 }
+
+internal fun validPassword(value: String) = value.length in 12..256 && value.any(Char::isUpperCase) &&
+        value.any(Char::isLowerCase) && value.any(Char::isDigit) && value.any { !it.isLetterOrDigit() }

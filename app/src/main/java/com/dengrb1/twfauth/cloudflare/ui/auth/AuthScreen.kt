@@ -3,10 +3,8 @@ package com.dengrb1.twfauth.cloudflare.ui.auth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
@@ -14,7 +12,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.dengrb1.twfauth.cloudflare.ui.localizedStatusError
+import com.dengrb1.twfauth.cloudflare.ui.theme.liquidGlass
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -57,43 +60,29 @@ fun AuthScreen(
         })
     }
     val gatewayError = state.error?.let { message ->
-        if (state.errorServerMessage && message.isNotBlank()) message else stringResource(
-            when (state.errorClientCode) {
-                "api_version" -> R.string.error_api_version
-                "android_client" -> R.string.error_android_client
-                "bearer_auth" -> R.string.error_bearer_auth
-                "api_routes" -> R.string.error_api_routes
-                "network" -> R.string.error_network_unavailable
-                else -> when (state.errorStatus) {
-                    400 -> R.string.error_invalid_request; 401 -> R.string.error_auth_required
-                    403 -> R.string.error_forbidden; 404 -> R.string.error_not_found
-                    409 -> R.string.error_conflict; 413 -> R.string.error_payload_too_large
-                    429 -> R.string.error_rate_limited; 503 -> R.string.error_service_unavailable
-                    else -> R.string.unknown_error
-                }
-            },
-        )
+        localizedStatusError(message, state.errorStatus, state.errorServerMessage, state.errorClientCode)
     }
     Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 28.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (state.mode == AuthMode.Loading) {
             LoadingPane(stringResource(R.string.checking_compatibility))
             return@Box
         }
-        Card(
+        Box(
             modifier = Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .testTag(UiTestTags.AUTH_FORM),
+                .liquidGlass().testTag(UiTestTags.AUTH_FORM),
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
-                    text = "2FAuth",
+                    text = "2FAuth", color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.semantics { heading() },
                 )

@@ -23,7 +23,7 @@ data class AuthUiState(
     val mode: AuthMode = AuthMode.Loading,
     val username: String = "",
     val password: String = "",
-    val rememberPassword: Boolean = true,
+    val rememberPassword: Boolean = false,
     val capabilities: CapabilityUiModel? = null,
     val isSubmitting: Boolean = false,
     val error: String? = null,
@@ -46,7 +46,7 @@ class AuthViewModel(
     private val _state = MutableStateFlow(
         AuthUiState(
             username = savedStateHandle.get<String>(KEY_USERNAME).orEmpty(),
-            rememberPassword = savedStateHandle.get<Boolean>(KEY_REMEMBER_PASSWORD) ?: true,
+            rememberPassword = savedStateHandle.get<Boolean>(KEY_REMEMBER_PASSWORD) ?: false,
         ),
     )
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
@@ -59,8 +59,7 @@ class AuthViewModel(
         launchScreenTask {
             _state.update { it.copy(mode = AuthMode.Loading, error = null, localError = null) }
             try {
-                val capabilities = gateway.capabilities()
-                _state.update { it.copy(capabilities = capabilities) }
+                // Restore locally first. A network outage is not a sign-out.
                 if (gateway.hasSavedSession()) {
                     if (gateway.preferences().appLockEnabled) {
                         _state.update { it.copy(mode = AuthMode.Unlock) }
@@ -68,7 +67,7 @@ class AuthViewModel(
                         _state.update { it.copy(mode = AuthMode.Unlock, signedInUser = gateway.currentUser()) }
                     }
                 } else {
-                    applySavedCredentials(AuthMode.Login)
+                    loadCapabilities()
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -92,9 +91,9 @@ class AuthViewModel(
         runUiCatching { gateway.capabilities() }
             .onSuccess { capabilities ->
                 _state.update { it.copy(capabilities = capabilities, error = null, localError = null, errorStatus = null, errorServerMessage = false, errorClientCode = null) }
-                applySavedCredentials(AuthMode.Login)
             }
             .onFailure { showError(it, AuthMode.Login) }
+        applySavedCredentials(AuthMode.Login)
     }
 
     private suspend fun applySavedCredentials(mode: AuthMode) {
@@ -165,7 +164,7 @@ class AuthViewModel(
                 _state.update {
                     it.copy(
                         isSubmitting = false,
-                        password = if (snapshot.rememberPassword) snapshot.password else "",
+                        password = "",
                         signedInUser = user,
                     )
                 }

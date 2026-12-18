@@ -1,8 +1,11 @@
 # 2Fauth Cloudflare for Android
 
-Native Android client for [`dengrb1/2Fauth-Cloudflare`](https://github.com/dengrb1/2Fauth-Cloudflare), built against the Worker v1.4 Bearer API. The app uses a single-activity Jetpack Compose interface; it does not embed the 2Fauth web application.
+Native Android client for [`dengrb1/2Fauth-Cloudflare`](https://github.com/dengrb1/2Fauth-Cloudflare), built against the Worker v1.5 Bearer API. The app uses a single-activity Jetpack Compose interface; it does not embed the 2Fauth web application.
 
-## v1.4 feature scope
+## v1.5 feature scope
+
+- Light/dark Compose workspace with a translucent, layered login panel and floating navigation. Blur is applied to decorative content only on Android 12 and higher.
+- Upgrade the Worker and apply D1 migrations 0012 and 0013 first. Web and extension logins no longer sign the phone out. Another Android login replaces the previous phone session. Every successful refresh renews a 90-day window.
 
 - Capability and user-profile discovery before and after login.
 - Access/refresh-token authentication with rotated refresh-token persistence.
@@ -21,14 +24,14 @@ The v1 Bearer API does not provide the browser application's sharing, WebAuthn, 
 
 - Authenticated calls use `Authorization: Bearer`; the client neither sends cookies nor falls back to browser-only `/api/*` routes.
 - Session tokens remain in encrypted device storage and are excluded from cloud backup and device-to-device transfer.
-- A refresh token is rotated atomically. A failed authenticated request is refreshed and replayed at most once; refresh failure clears the local session.
-- Saved sessions are gated by biometric or device-credential unlock. Devices without a secure lock do not retain new sessions long term.
+- A refresh token is rotated atomically. A failed authenticated request is refreshed and replayed at most once; network interruptions, rate limits, and temporary service failures retain the session. An explicit Worker refresh rejection, logout or password change requires signing in again.
+- Saved sessions restore locally before network discovery. Application lock is enabled by default and uses biometrics or the device credential; it is separate from account login. Remembering a password is optional and off by default for new installs. Devices without a secure lock do not retain new sessions long term.
 - Cleartext network traffic is disabled. A required Turnstile challenge is restricted to the configured Worker origin and is reset after expiry or failed login.
 - Plain JSON import/export and OTPAuth export are intentionally unavailable. Backup passphrases must contain 12–256 characters.
 
 ## Build
 
-The Gradle Wrapper is included. A JDK 17 or newer and Android SDK 35 are required.
+The Gradle Wrapper is included. A JDK 17 or newer and Android SDK 36 are required.
 
 macOS/Linux:
 
@@ -42,7 +45,7 @@ Windows:
 .\gradlew.bat assembleDebug -PworkerUrl="https://your-worker.workers.dev"
 ```
 
-If `-PworkerUrl` is omitted, the value from `gradle.properties` is used. Production builds should always provide an HTTPS Worker URL.
+If `-PworkerUrl` is omitted, the build reads `WORKER_URL` from the environment or `workerUrl` / `WORKER_URL` from local properties. The fallback is a non-production example address. Production builds should always provide an HTTPS Worker URL.
 
 Run the local verification sequence with:
 

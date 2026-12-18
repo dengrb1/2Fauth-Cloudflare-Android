@@ -9,7 +9,7 @@ import androidx.security.crypto.MasterKey
 data class SavedLoginCredentials(
     val username: String = "",
     val password: String = "",
-    val rememberPassword: Boolean = true,
+    val rememberPassword: Boolean = false,
 )
 
 interface CredentialStore {
@@ -33,7 +33,7 @@ class EncryptedCredentialStore(
     @Synchronized
     override fun load(): SavedLoginCredentials {
         val username = prefs.getString(KEY_USERNAME, "").orEmpty()
-        val rememberPassword = prefs.getBoolean(KEY_REMEMBER_PASSWORD, true)
+        val rememberPassword = prefs.getBoolean(KEY_REMEMBER_PASSWORD, false)
         val password = if (rememberPassword) prefs.getString(KEY_PASSWORD, "").orEmpty() else ""
         return SavedLoginCredentials(username = username, password = password, rememberPassword = rememberPassword)
     }

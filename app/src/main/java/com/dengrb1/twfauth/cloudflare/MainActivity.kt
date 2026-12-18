@@ -53,8 +53,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         registerPlatformLaunchers()
-        container = AppContainer(applicationContext)
+        container = AppContainer.shared(applicationContext)
         setContent {
             TwoFactorApp(
                 gateway = container.uiGateway,
@@ -227,7 +228,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun copyToClipboard(label: String, text: String) {
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
+        val clip = ClipData.newPlainText(label, text)
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
     }
 
     override fun onDestroy() {

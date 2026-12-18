@@ -303,6 +303,8 @@ class DefaultTwoFactorRepositoryTest {
             assertEquals("old-refresh", store.value?.refreshToken)
             assertEquals(clearsBefore, store.clearCount)
         }
+        exercise(MockResponse().setResponseCode(204))
+        exercise(MockResponse().setResponseCode(403).setBody("Temporary proxy error"))
         exercise(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         exercise(MockResponse().setResponseCode(503).setBody("{\"error\":\"unavailable\"}"))
         exercise(MockResponse().setResponseCode(429).setHeader("Retry-After", "2").setBody("{\"error\":\"slow\"}"))

@@ -81,6 +81,7 @@ import com.dengrb1.twfauth.cloudflare.ui.model.ThemePreference
 import com.dengrb1.twfauth.cloudflare.ui.model.UiGateway
 import com.dengrb1.twfauth.cloudflare.ui.model.UiOperationError
 import com.dengrb1.twfauth.cloudflare.ui.settings.SettingsViewModel
+import com.dengrb1.twfauth.cloudflare.ui.settings.validPassword
 import kotlinx.coroutines.launch
 
 @Composable
@@ -165,7 +166,7 @@ fun GroupsScreen(gateway: UiGateway) {
         vm.setActive(true)
         onStopOrDispose { vm.setActive(false) }
     }
-    Scaffold(modifier = Modifier.testTag(UiTestTags.destination("groups")), topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_groups)) }) }, floatingActionButton = { FloatingActionButton(onClick = vm::openAdd, modifier = Modifier.testTag(UiTestTags.ADD_GROUP)) { Icon(Icons.Outlined.Add, stringResource(R.string.new_group)) } }) { padding ->
+    Scaffold(containerColor = Color.Transparent, modifier = Modifier.testTag(UiTestTags.destination("groups")), topBar = { TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), title = { Text(stringResource(R.string.nav_groups)) }) }, floatingActionButton = { FloatingActionButton(onClick = vm::openAdd, modifier = Modifier.testTag(UiTestTags.ADD_GROUP)) { Icon(Icons.Outlined.Add, stringResource(R.string.new_group)) } }) { padding ->
         when {
             state.loading -> LoadingPane()
             state.error != null && state.groups.isEmpty() -> Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { ErrorBanner(localizedOperationError(state.error!!), retryAfterSeconds = state.retryAfterSeconds, onDismiss = vm::dismissError); Button(onClick = { vm.refresh() }, enabled = state.retryAfterSeconds == null) { Text(stringResource(R.string.refresh)) } }
@@ -199,7 +200,7 @@ fun BackupsScreen(gateway: UiGateway, platformActions: PlatformActions) {
         onStopOrDispose { vm.setActive(false) }
     }
     LaunchedEffect(state.pendingExport) { state.pendingExport?.let { vm.exportHandled(platformActions.writeTextFile(it.fileName, "application/json", it.content)) } }
-    Scaffold(modifier = Modifier.testTag(UiTestTags.destination("backups")), topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_backups)) }) }) { padding ->
+    Scaffold(containerColor = Color.Transparent, modifier = Modifier.testTag(UiTestTags.destination("backups")), topBar = { TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), title = { Text(stringResource(R.string.nav_backups)) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()).testTag(UiTestTags.BACKUP_SCREEN), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             state.error?.let { ErrorBanner(localizedOperationError(it), retryAfterSeconds = state.retryAfterSeconds, onDismiss = vm::dismissError) }
             state.result?.let { Text(when (it) { is BackupResult.OtpAuth -> stringResource(R.string.otp_import_summary, it.found, it.imported, it.failed, it.errors.joinToString()); is BackupResult.EncryptedImport -> stringResource(R.string.encrypted_import_summary, it.groups, it.entries); is BackupResult.Exported -> stringResource(R.string.exported_file, it.fileName) }, color = MaterialTheme.colorScheme.primary) }
@@ -227,7 +228,7 @@ fun SettingsScreen(gateway: UiGateway, preferences: AppPreferencesUiModel, onPre
     }
     LaunchedEffect(state.preferences) { onPreferencesChanged(state.preferences) }
     LaunchedEffect(state.signedOut) { if (state.signedOut) { vm.consumeSignedOut(); onLoggedOut() } }
-    Scaffold(modifier = Modifier.testTag(UiTestTags.destination("settings")), topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_settings)) }) }) { padding ->
+    Scaffold(containerColor = Color.Transparent, modifier = Modifier.testTag(UiTestTags.destination("settings")), topBar = { TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), title = { Text(stringResource(R.string.nav_settings)) }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp).testTag(UiTestTags.SETTINGS_SCREEN), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             state.error?.let { item { ErrorBanner(localizedOperationError(it), retryAfterSeconds = state.retryAfterSeconds, onDismiss = vm::dismissError) } }
             item { SettingCard(stringResource(R.string.account), "${state.user?.username.orEmpty()} · ${state.user?.role.orEmpty()}") }
@@ -251,25 +252,7 @@ fun SettingsScreen(gateway: UiGateway, preferences: AppPreferencesUiModel, onPre
 @Composable private fun SettingCard(title: String, detail: String) { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(detail, style = MaterialTheme.typography.bodyMedium) } } }
 private fun ThemePreference.labelResource() = when (this) { ThemePreference.System -> R.string.theme_system; ThemePreference.Light -> R.string.theme_light; ThemePreference.Dark -> R.string.theme_dark }
 private fun LanguagePreference.labelResource() = when (this) { LanguagePreference.System -> R.string.language_system; LanguagePreference.English -> R.string.language_english; LanguagePreference.Chinese -> R.string.language_chinese }
-private fun validPassword(value: String) = value.length in 12..256 && value.any(Char::isUpperCase) && value.any(Char::isLowerCase) && value.any(Char::isDigit) && value.any { !it.isLetterOrDigit() }
 
 @Composable
-private fun localizedOperationError(error: UiOperationError): String {
-    if (error.serverMessage && error.message.isNotBlank()) return error.message
-    return stringResource(
-        when (error.clientCode) {
-            "api_version" -> R.string.error_api_version
-            "android_client" -> R.string.error_android_client
-            "bearer_auth" -> R.string.error_bearer_auth
-            "api_routes" -> R.string.error_api_routes
-            "network" -> R.string.error_network_unavailable
-            else -> when (error.status) {
-                400 -> R.string.error_invalid_request; 401 -> R.string.error_auth_required
-                403 -> R.string.error_forbidden; 404 -> R.string.error_not_found
-                409 -> R.string.error_conflict; 413 -> R.string.error_payload_too_large
-                429 -> R.string.error_rate_limited; 503 -> R.string.error_service_unavailable
-                else -> R.string.unknown_error
-            }
-        },
-    )
-}
+private fun localizedOperationError(error: UiOperationError): String =
+    localizedStatusError(error.message, error.status, error.serverMessage, error.clientCode)

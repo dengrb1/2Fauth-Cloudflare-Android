@@ -41,7 +41,16 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 
-class AppContainer(context: Context) {
+class AppContainer private constructor(context: Context) {
+    // All activities must share the same refresh lock and encrypted session cache.
+    companion object {
+        private var instance: AppContainer? = null
+
+        @Synchronized
+        fun shared(context: Context): AppContainer =
+            instance ?: AppContainer(context.applicationContext).also { instance = it }
+    }
+
     private val appContext = context.applicationContext
     private val deviceSecure = appContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
     val tokenStore = TokenStore(appContext, persistenceAllowed = deviceSecure)
@@ -59,6 +68,7 @@ private class AndroidUiGateway(
 
     init { migratePreferences() }
 
+    override val sessionExpired = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val serverUrl: String = BuildConfig.WORKER_URL
     override val appVersion: String = BuildConfig.VERSION_NAME
 
@@ -241,6 +251,7 @@ private class AndroidUiGateway(
     }
 
     private suspend fun <T> api(block: suspend () -> T): T = try { block() } catch (error: ApiException) {
+        if (error.error.status == 401 && repository.session() == null) sessionExpired.tryEmit(Unit)
         throw UiGatewayException(
             status = error.error.status, message = error.error.message,
             retryAfterSeconds = error.error.retryAfterSeconds,

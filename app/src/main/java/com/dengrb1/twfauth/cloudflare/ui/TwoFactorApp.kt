@@ -1,6 +1,11 @@
 package com.dengrb1.twfauth.cloudflare.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TopAppBarDefaults
+import com.dengrb1.twfauth.cloudflare.ui.theme.GlassBackdrop
+import com.dengrb1.twfauth.cloudflare.ui.theme.liquidGlass
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,38 +15,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -58,7 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -79,7 +72,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
@@ -87,15 +79,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -113,19 +101,12 @@ import com.dengrb1.twfauth.cloudflare.ui.components.EmptyPane
 import com.dengrb1.twfauth.cloudflare.ui.components.ErrorBanner
 import com.dengrb1.twfauth.cloudflare.ui.components.LoadingPane
 import com.dengrb1.twfauth.cloudflare.ui.model.AppPreferencesUiModel
-import com.dengrb1.twfauth.cloudflare.ui.model.LanguagePreference
-import com.dengrb1.twfauth.cloudflare.ui.model.OtpAlgorithm
 import com.dengrb1.twfauth.cloudflare.ui.model.OtpEntryDraft
 import com.dengrb1.twfauth.cloudflare.ui.model.OtpEntryUiModel
-import com.dengrb1.twfauth.cloudflare.ui.model.OtpGroupUiModel
 import com.dengrb1.twfauth.cloudflare.ui.model.OtpKind
-import com.dengrb1.twfauth.cloudflare.ui.model.ThemePreference
 import com.dengrb1.twfauth.cloudflare.ui.model.UiGateway
 import com.dengrb1.twfauth.cloudflare.ui.model.runUiCatching
 import com.dengrb1.twfauth.cloudflare.ui.theme.TwoFactorTheme
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -141,33 +122,38 @@ fun TwoFactorApp(gateway: UiGateway, platformActions: PlatformActions = Platform
     var preferences by remember { mutableStateOf(AppPreferencesUiModel()) }
     val sessionGate: SessionGateViewModel = viewModel()
     LaunchedEffect(Unit) { runUiCatching { gateway.preferences() }.onSuccess { preferences = it } }
+    LaunchedEffect(gateway) {
+        gateway.sessionExpired.collect { sessionGate.lock() }
+    }
     TwoFactorTheme(preference = preferences.theme, dynamicColor = false) {
-        if (!sessionGate.authenticated) {
-            val authViewModel: AuthViewModel = viewModel(
-                factory = savedStateFactory { savedState -> AuthViewModel(gateway, savedState) },
-            )
-            val state by authViewModel.state.collectAsStateWithLifecycle()
-            LifecycleStartEffect(authViewModel) {
-                authViewModel.setActive(true)
-                onStopOrDispose { authViewModel.setActive(false) }
+        GlassBackdrop {
+            if (!sessionGate.authenticated) {
+                val authViewModel: AuthViewModel = viewModel(
+                    factory = savedStateFactory { savedState -> AuthViewModel(gateway, savedState) },
+                )
+                val state by authViewModel.state.collectAsStateWithLifecycle()
+                LifecycleStartEffect(authViewModel) {
+                    authViewModel.setActive(true)
+                    onStopOrDispose { authViewModel.setActive(false) }
+                }
+                LaunchedEffect(state.signedInUser) {
+                    if (state.signedInUser != null) { sessionGate.unlock(); authViewModel.consumeSignedInUser() }
+                }
+                AuthScreen(
+                    state = state, serverUrl = gateway.serverUrl,
+                    onUsernameChange = authViewModel::setUsername, onPasswordChange = authViewModel::setPassword,
+                    onRememberPasswordChange = authViewModel::setRememberPassword,
+                    onLogin = { authViewModel.login(platformActions.requestTurnstileToken) },
+                    onUnlock = { authViewModel.unlock(platformActions.requestDeviceUnlock) },
+                    onUsePassword = authViewModel::usePasswordInstead, onDismissError = authViewModel::clearError,
+                )
+            } else {
+                MainShell(
+                    gateway, platformActions, preferences,
+                    onPreferencesChanged = { preferences = it },
+                    onLoggedOut = sessionGate::lock,
+                )
             }
-            LaunchedEffect(state.signedInUser) {
-                if (state.signedInUser != null) { sessionGate.unlock(); authViewModel.consumeSignedInUser() }
-            }
-            AuthScreen(
-                state = state, serverUrl = gateway.serverUrl,
-                onUsernameChange = authViewModel::setUsername, onPasswordChange = authViewModel::setPassword,
-                onRememberPasswordChange = authViewModel::setRememberPassword,
-                onLogin = { authViewModel.login(platformActions.requestTurnstileToken) },
-                onUnlock = { authViewModel.unlock(platformActions.requestDeviceUnlock) },
-                onUsePassword = authViewModel::usePasswordInstead, onDismissError = authViewModel::clearError,
-            )
-        } else {
-            MainShell(
-                gateway, platformActions, preferences,
-                onPreferencesChanged = { preferences = it },
-                onLoggedOut = sessionGate::lock,
-            )
         }
     }
 }
@@ -183,12 +169,24 @@ private fun MainShell(
     val navController = rememberNavController()
     val route = navController.currentBackStackEntryAsState().value?.destination?.route ?: MainDestination.Codes.route
     Scaffold(
-        contentWindowInsets = WindowInsets.navigationBars,
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            NavigationBar(modifier = Modifier.testTag(UiTestTags.BOTTOM_NAV)) {
+            NavigationBar(
+                modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+                    .liquidGlass(pill = true).testTag(UiTestTags.BOTTOM_NAV),
+                containerColor = Color.Transparent,
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
                 MainDestination.entries.forEach { destination ->
                     NavigationBarItem(
                         modifier = Modifier.testTag(UiTestTags.destinationTab(destination.route)),
+                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = .15f),
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                        ),
                         selected = route == destination.route,
                         onClick = { navController.navigate(destination.route) { launchSingleTop = true; popUpTo(MainDestination.Codes.route) { saveState = true }; restoreState = true } },
                         icon = { Icon(painterResource(destination.icon), null) }, label = { Text(stringResource(destination.label)) },
@@ -228,9 +226,11 @@ private fun CodesScreen(state: CodesUiState, vm: CodesViewModel, gateway: UiGate
     var deleteConfirm by remember { mutableStateOf(false) }
     var moveMenu by remember { mutableStateOf(false) }
     Scaffold(
+        containerColor = Color.Transparent,
         modifier = Modifier.testTag(UiTestTags.destination("codes")),
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text(if (state.selectionMode) stringResource(R.string.selected_count, state.selectedIds.size) else stringResource(R.string.nav_codes)) },
                 actions = {
                     if (state.selectionMode) {
@@ -249,10 +249,16 @@ private fun CodesScreen(state: CodesUiState, vm: CodesViewModel, gateway: UiGate
         },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FloatingActionButton(onClick = { scope.launch { platformActions.scanOtpAuth()?.let { uri -> scannedInitialUri = uri; addingEntry = true; editorId = null; editorEpoch++ } } }, modifier = Modifier.testTag(UiTestTags.SCAN_FAB)) { Icon(painterResource(R.drawable.lucide_scan_line), stringResource(R.string.scan)) }
+                FloatingActionButton(onClick = { scope.launch { platformActions.scanOtpAuth()?.let { uri -> scannedInitialUri = uri; addingEntry = true; editorId = null; editorEpoch++ } } }, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(50),
+                    elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                    modifier = Modifier.liquidGlass(pill = true).testTag(UiTestTags.SCAN_FAB)) { Icon(painterResource(R.drawable.lucide_scan_line), stringResource(R.string.scan)) }
                 ExtendedFloatingActionButton(
                     onClick = { scannedInitialUri = ""; addingEntry = true; editorId = null; editorEpoch++ },
                     icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(stringResource(R.string.new_entry_short)) },
+                    shape = RoundedCornerShape(50),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.testTag(UiTestTags.ADD_ENTRY),
                 )
             }
@@ -260,9 +266,13 @@ private fun CodesScreen(state: CodesUiState, vm: CodesViewModel, gateway: UiGate
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(
+                shape = RoundedCornerShape(28.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = Color.Transparent,
+                ),
                 value = state.query, onValueChange = vm::setQuery,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(UiTestTags.CODES_SEARCH),
-                leadingIcon = { Icon(Icons.Outlined.Search, null) }, label = { Text(stringResource(R.string.search)) }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).liquidGlass(pill = true).testTag(UiTestTags.CODES_SEARCH),
+                leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(stringResource(R.string.search)) }, singleLine = true,
             )
             LazyRow(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(UiTestTags.GROUP_FILTERS),
@@ -343,6 +353,9 @@ private fun OtpCard(
     val remaining = entry.codeValidUntilEpochSeconds?.minus(now)?.coerceAtLeast(0)
     val progress = if (remaining == null) 0f else (remaining.toFloat() / entry.period.coerceAtLeast(1)).coerceIn(0f, 1f)
     Card(
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        ),
         modifier = Modifier.fillMaxWidth().alpha(if (entry.enabled) 1f else .62f)
             .testTag(UiTestTags.entry(entry.id)).combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
@@ -369,7 +382,7 @@ private fun OtpCard(
                 if (entry.kind == OtpKind.Hotp) {
                     FilledTonalButton(onClick = onGenerate, enabled = actionsEnabled, modifier = Modifier.sizeIn(minHeight = 48.dp)) { Text(entry.code ?: stringResource(R.string.generate)) }
                 } else {
-                    Text(formatCode(entry.code, entry.digits), style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f).testTag(UiTestTags.entryCode(entry.id)))
+                    Text(formatCode(entry.code, entry.digits), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f).testTag(UiTestTags.entryCode(entry.id)))
                     Box(contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(38.dp), strokeWidth = 3.dp)
                         Text(remaining?.toString().orEmpty(), style = MaterialTheme.typography.labelSmall)
@@ -388,22 +401,3 @@ private fun formatCode(code: String?, digits: Int): String {
 }
 
 private fun OtpEntryUiModel.toDraft() = OtpEntryDraft(id, label, issuer, kind = kind, algorithm = algorithm, digits = digits, period = period, counter = counter, groupId = groupId, enabled = enabled)
-
-@Composable
-private fun localizedStatusError(message: String, status: Int?, serverMessage: Boolean, clientCode: String?): String {
-    if (serverMessage && message.isNotBlank()) return message
-    return stringResource(
-        when (clientCode) {
-            "api_version" -> R.string.error_api_version; "android_client" -> R.string.error_android_client
-            "bearer_auth" -> R.string.error_bearer_auth; "api_routes" -> R.string.error_api_routes
-            "network" -> R.string.error_network_unavailable
-            else -> when (status) {
-                400 -> R.string.error_invalid_request; 401 -> R.string.error_auth_required
-                403 -> R.string.error_forbidden; 404 -> R.string.error_not_found
-                409 -> R.string.error_conflict; 413 -> R.string.error_payload_too_large
-                429 -> R.string.error_rate_limited; 503 -> R.string.error_service_unavailable
-                else -> R.string.unknown_error
-            }
-        },
-    )
-}

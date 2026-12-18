@@ -1,6 +1,7 @@
 package com.dengrb1.twfauth.cloudflare.ui.theme
 
 import android.os.Build
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -12,34 +13,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.dengrb1.twfauth.cloudflare.ui.model.ThemePreference
 
-private val BrandPurple = Color(0xFF6C4BEF)
-private val BrandPurpleLight = Color(0xFF9F8CFF)
-private val Ink = Color(0xFF1B1B20)
-private val Cloud = Color(0xFFF8F7FC)
-
 private val LightColors = lightColorScheme(
-    primary = BrandPurple,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE7DEFF),
-    onPrimaryContainer = Color(0xFF21005D),
-    secondary = Color(0xFF625B71),
-    background = Cloud,
-    surface = Color.White,
-    surfaceVariant = Color(0xFFE8E5EE),
-    onBackground = Ink,
-    error = Color(0xFFBA1A1A),
+    primary = Color(0xFF354FC8), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDEE6FF), onPrimaryContainer = Color(0xFF112873),
+    secondary = Color(0xFF006E69), secondaryContainer = Color(0xFFD2E9FF),
+    onSecondaryContainer = Color(0xFF13376B), background = Color(0xFFF1F5FF),
+    surface = Color.White, surfaceVariant = Color(0xFFE4EBFF), surfaceContainerHighest = Color(0xFFFBFCFF),
+    onSurface = Color(0xFF152344), onSurfaceVariant = Color(0xFF4D5B78), onBackground = Color(0xFF152344),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = BrandPurpleLight,
-    onPrimary = Color(0xFF2D136B),
-    primaryContainer = Color(0xFF49329B),
-    onPrimaryContainer = Color(0xFFE7DEFF),
-    secondary = Color(0xFFCBC2DB),
-    background = Color(0xFF121216),
-    surface = Color(0xFF1B1B20),
-    surfaceVariant = Color(0xFF48454E),
-    error = Color(0xFFFFB4AB),
+    primary = Color(0xFFB5C5FF), onPrimary = Color(0xFF142970),
+    primaryContainer = Color(0xFF2C4379), onPrimaryContainer = Color(0xFFE1EAFF),
+    secondary = Color(0xFF73E3D4), secondaryContainer = Color(0xFF304572),
+    onSecondaryContainer = Color(0xFFE8F0FF), background = Color(0xFF0B1123),
+    surface = Color(0xFF171F35), surfaceVariant = Color(0xFF293759), surfaceContainerHighest = Color(0xFF1D2943),
+    onSurface = Color(0xFFEFF3FF), onSurfaceVariant = Color(0xFFB6C4DD), onBackground = Color(0xFFEFF3FF),
 )
 
 @Composable
@@ -60,5 +49,13 @@ fun TwoFactorTheme(
         dark -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(
+        colorScheme = colors,
+        shapes = androidx.compose.material3.Shapes(
+            small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            medium = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+            large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+        ),
+        content = content,
+    )
 }

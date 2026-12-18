@@ -12,7 +12,6 @@ import com.dengrb1.twfauth.cloudflare.data.remote.ImportOtpAuthRequest
 import com.dengrb1.twfauth.cloudflare.data.remote.LoginRequest
 import com.dengrb1.twfauth.cloudflare.data.remote.RefreshRequest
 import com.dengrb1.twfauth.cloudflare.data.remote.TwoFactorApi
-import com.dengrb1.twfauth.cloudflare.data.session.TokenStore
 import com.dengrb1.twfauth.cloudflare.data.session.SessionStore
 import com.dengrb1.twfauth.cloudflare.domain.ApiEndpoints
 import com.dengrb1.twfauth.cloudflare.domain.ApiError
@@ -38,6 +37,12 @@ import com.dengrb1.twfauth.cloudflare.domain.OtpType
 import com.dengrb1.twfauth.cloudflare.domain.TwoFactorRepository
 import com.dengrb1.twfauth.cloudflare.domain.UserProfile
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
@@ -46,7 +51,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -60,6 +64,9 @@ class DefaultTwoFactorRepository(
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : TwoFactorRepository {
     private val refreshMutex = Mutex()
+    // The repository is process-scoped. A screen may disappear mid-rotation;
+    // its caller can stop waiting, but the bounded network call still commits.
+    private val rotations = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var batchMaxIds: Int = 100
 
     override fun session(): ApiSession? = tokenStore.load()
@@ -117,15 +124,15 @@ class DefaultTwoFactorRepository(
     override suspend fun login(username: String, password: String, turnstileToken: String?): ApiSession {
         requireCompatibleCapabilities()
         val dto = callPublic { api.login(LoginRequest(username, password, turnstileToken = turnstileToken)) }
-        return dto.toSession(nowMillis()).also(tokenStore::save)
+        return refreshMutex.withLock { dto.toSession(nowMillis()).also(tokenStore::save) }
     }
 
     override suspend fun logout() {
-        try { session()?.let { authenticated { api.logout(it) } } } finally { tokenStore.clear() }
+        try { session()?.let { authenticated { api.logout(it) } } } finally { clearSession() }
     }
 
     override suspend fun me(): UserProfile = authenticated(api::me).user.toDomain().also { user ->
-        session()?.let { tokenStore.save(it.copy(user = user)) }
+        refreshMutex.withLock { session()?.let { tokenStore.save(it.copy(user = user)) } }
     }
 
     override suspend fun entries(): List<OtpEntry> = authenticated(api::entries).entries.map { dto ->
@@ -214,7 +221,11 @@ class DefaultTwoFactorRepository(
 
     override suspend fun changePassword(currentPassword: String, newPassword: String) {
         authenticated { api.changePassword(it, ChangePasswordRequest(currentPassword, newPassword)) }
-        tokenStore.clear()
+        clearSession()
+    }
+
+    private suspend fun clearSession() = withContext(NonCancellable) {
+        refreshMutex.withLock { tokenStore.clear() }
     }
 
     override suspend fun deleteEntries(entryIds: List<Long>): BatchMutationResult = mutate(entryIds) { deleteEntry(it) }
@@ -238,17 +249,27 @@ class DefaultTwoFactorRepository(
         val first = safeCall { call(firstSession.bearer()) }
         if (first.code() != 401) return first.requireBody()
         first.errorBody()?.close()
-        val refreshed = refreshMutex.withLock {
-            val current = session() ?: throw ApiException(ApiError(401, "Session expired"))
-            if (current.accessToken != firstSession.accessToken) current else refreshSession(current)
-        }
+        val refreshed = rotations.async {
+            refreshMutex.withLock {
+                val current = session() ?: throw ApiException(ApiError(401, "Session expired"))
+                if (current.user?.id != firstSession.user?.id ||
+                    (firstSession.sessionId != null && current.sessionId != firstSession.sessionId)
+                ) {
+                    throw ApiException(ApiError(401, "Session changed"))
+                }
+                if (current.accessToken != firstSession.accessToken) current else refreshSession(current)
+            }
+        }.await()
         return safeCall { call(refreshed.bearer()) }.requireBody()
     }
 
     private suspend fun refreshSession(old: ApiSession): ApiSession {
         val dto = fetchRefreshedSessionDto(old)
         return try {
-            dto.toSession(nowMillis(), old.user).also(tokenStore::save)
+            dto.toSession(nowMillis(), old.user).let { session ->
+                check(session.accessToken.isNotBlank() && session.refreshToken.isNotBlank())
+                session.copy(sessionId = session.sessionId ?: old.sessionId).also(tokenStore::save)
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -278,17 +299,12 @@ class DefaultTwoFactorRepository(
             }
             throw error
         }
-        val body = response.body()
-        if (body == null) {
-            val error = ApiException(ApiError(401, "Invalid empty refresh response"))
-            runCatching { tokenStore.clear() }.onFailure(error::addSuppressed)
-            throw error
-        }
-        return body
+        return response.body()
+            ?: throw ApiException(ApiError(503, "Empty refresh response", clientCode = "network"))
     }
 
     private fun shouldInvalidateSession(error: ApiException): Boolean =
-        error.error.status == 401 || error.error.status == 403
+        error.error.status == 401 && error.error.serverMessage
 
     private suspend fun <T> callPublic(call: suspend () -> Response<T>): T = safeCall(call).requireBody()
     private suspend fun <T> safeCall(call: suspend () -> Response<T>): Response<T> = try { call() } catch (e: IOException) {

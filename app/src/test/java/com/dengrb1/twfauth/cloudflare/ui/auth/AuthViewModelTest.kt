@@ -25,6 +25,24 @@ import org.junit.Test
 class AuthViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
+    @Test fun offlineRestartRestoresSessionWithoutPasswordOrCapabilityRequest() = runTest(main.dispatcher) {
+        val gateway = object : FakeUiGateway() {
+            override suspend fun capabilities(): CapabilityUiModel = error("offline")
+        }.apply { savedSession = true }
+        val locked = AuthViewModel(gateway, SavedStateHandle())
+        advanceUntilIdle()
+        assertEquals(AuthMode.Unlock, locked.state.value.mode)
+        assertNull(locked.state.value.signedInUser)
+        locked.unlock { true }
+        advanceUntilIdle()
+        assertEquals("alice", locked.state.value.signedInUser?.username)
+        gateway.preferencesValue = gateway.preferencesValue.copy(appLockEnabled = false)
+        val restored = AuthViewModel(gateway, SavedStateHandle())
+        advanceUntilIdle()
+        assertEquals("alice", restored.state.value.signedInUser?.username)
+        assertEquals("", restored.state.value.password)
+    }
+
     @Test fun turnstileTokenIsRequestedAndSent() = runTest(main.dispatcher) {
         val gateway = object : FakeUiGateway() {
             override suspend fun capabilities() = CapabilityUiModel("v1", setOf("android"), true, "site-key")
